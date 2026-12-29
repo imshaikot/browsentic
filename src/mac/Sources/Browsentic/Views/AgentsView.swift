@@ -104,6 +104,19 @@ private struct AgentCard: View {
                         .labelsHidden()
                         .frame(width: 240)
                         .disabled(working)
+                        if let efforts = runner.efforts {
+                            Text("Effort").font(.system(size: 12)).foregroundStyle(Palette.inkDim)
+                            Picker("Effort", selection: Binding(
+                                get: { runner.effort ?? "" },
+                                set: { picked in Task { await model.setEffort(picked.isEmpty ? nil : picked, for: runner.kind) } }
+                            )) {
+                                Text("Default").tag("")
+                                ForEach(efforts, id: \.self) { Text($0).tag($0) }
+                            }
+                            .labelsHidden()
+                            .frame(width: 110)
+                            .disabled(working)
+                        }
                     }
                     .padding(.leading, 30)
                 }

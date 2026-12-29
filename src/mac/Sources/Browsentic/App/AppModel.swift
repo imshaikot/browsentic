@@ -580,6 +580,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func setEffort(_ effort: String?, for kind: String) async {
+        await perform("agent:\(kind)") { cli, _ in
+            try await cli.setEffort(effort, for: kind)
+            self.agents = try await cli.agents()
+        }
+    }
+
     func installAgent(_ descriptor: AgentDescriptor) async {
         guard descriptor.installsWithNpm, let node else {
             if let url = URL(string: descriptor.install) { NSWorkspace.shared.open(url) }

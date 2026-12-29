@@ -7,6 +7,7 @@ import { toolHost, type ToolHost } from '../tool-host';
 import type { AgentConfig } from './config';
 import { runJson, runStream, type JsonOptions } from './runners/drive';
 import { mcpServerFor, runnerFor, versionOf } from './runners';
+import { fitEffort } from './runners/efforts';
 import { RunError, type RunOutcome } from './runners/types';
 
 export { RunError };
@@ -33,7 +34,8 @@ export interface RunRequest {
 }
 
 export async function runInstruction(request: RunRequest): Promise<RunOutcome> {
-  const { runner, settings } = runnerFor(request.config);
+  const { runner, settings: asked } = runnerFor(request.config);
+  const settings = await fitEffort(runner, asked, request.version);
   const tools = inProcessTools(request.runId, request.config);
   try {
     return await runStream(
@@ -87,8 +89,9 @@ export async function runAgentJson(
   signal: AbortSignal,
   { reads = false, image, ...options }: JsonOptions & { reads?: boolean; image?: string },
 ): Promise<string> {
-  const { runner, settings } = runnerFor(config);
-  const version = await versionOf(runner.kind, settings.bin);
+  const { runner, settings: asked } = runnerFor(config);
+  const version = await versionOf(runner.kind, asked.bin);
+  const settings = await fitEffort(runner, asked, version);
   return runJson(runner, { prompt, settings, version, reads, image, workspace: runner.workspace('task') }, signal, options);
 }
 

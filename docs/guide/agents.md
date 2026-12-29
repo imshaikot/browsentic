@@ -20,6 +20,20 @@ A picked model is remembered per agent and applies from the next instruction. Ch
 keeps the open conversation, because every CLI can resume a session under a new model; switching
 agents does not.
 
+### Effort
+
+Claude Code has an effort select beside the model: how much the model thinks before it answers.
+*Default* leaves that to Claude Code. A pick is remembered per model, so switching from `opus` to
+`sonnet` and back brings each one's effort back, and it applies from the next instruction.
+
+The select offers what your Claude Code says that model takes, asked in the background without a model
+call. It is absent for a model that takes no effort, such as Haiku 4.5, and on an older Claude Code
+that does not say. On a release that lacks the effort you set, a run uses the highest one below
+it rather than failing: `xhigh` runs as `high` before 2.1.111.
+
+The other agents have no effort select yet. Set [`agents.<name>.effort`](#per-agent-settings) for one
+that takes an effort.
+
 ### Where the models come from
 
 Where a CLI can list the models your account has, the select offers that list:
@@ -50,6 +64,7 @@ From a terminal:
 browsentic agent                  # what is installed, and what runs the side panel
 browsentic agent codex            # switch
 browsentic agent fix antigravity
+browsentic agent effort claude high   # on the model it is set to; leave the level out for the default
 browsentic agent models cursor    # the models the select offers, and where they came from
 browsentic agent models cursor --refresh
 ```
@@ -408,7 +423,8 @@ In `~/.browsentic/config.json`:
 | `agent` | `claude` | Which CLI the side panel runs on. The agent picker writes this. |
 | `agents.<name>.bin` | the CLI's own command name | Absolute path to the binary. Set this when the Bridge's `PATH` differs from your shell's, the usual cause of `AGENT_MISSING`. On Windows it may name the `.cmd` npm installed, or the `.exe` itself. |
 | `agents.<name>.model` | `sonnet` for Claude, `deepseek-flash` for DeepSeek Harness, otherwise the CLI's own default | Passed as `--model`. The picker's model select writes this. A value that starts with a dash or holds a space is ignored, so a typo cannot pass the CLI a flag. |
-| `agents.<name>.effort` | unset | Passed as that CLI's reasoning-effort flag. A value the CLI does not accept is dropped rather than failing the run. |
+| `agents.<name>.effort` | unset | Passed as that CLI's reasoning-effort flag, on every model without one of its own. A value the CLI does not accept is dropped rather than failing the run. |
+| `agents.<name>.efforts` | unset | The effort for each model, e.g. `{ "opus": "high", "sonnet": "low" }`, with `default` for no model named. The picker's effort select writes this. `null` is the CLI's own default, whatever `effort` says. |
 
 Changes apply to the next run: the config is re-read each time, so the Bridge needs no restart.
 

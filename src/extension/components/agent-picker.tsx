@@ -29,10 +29,20 @@ type Request =
   | { op: 'agentState'; refresh?: boolean }
   | { op: 'setAgent'; agent: AgentKind }
   | { op: 'setAgentModel'; agent: AgentKind; model: string | null }
+  | { op: 'setAgentEffort'; agent: AgentKind; model: string | null; effort: string | null }
   | { op: 'grantAgent'; agent: AgentKind };
 
-const busyKey = (request: Request): string =>
-  request.op === 'agentState' ? 'refresh' : request.op === 'setAgentModel' ? `${request.agent}:model` : request.agent;
+function busyKey(request: Request): string {
+  switch (request.op) {
+    case 'agentState':
+      return 'refresh';
+    case 'setAgentModel':
+    case 'setAgentEffort':
+      return `${request.agent}:model`;
+    default:
+      return request.agent;
+  }
+}
 
 const CLI_DEFAULT = '__default__';
 
@@ -95,6 +105,7 @@ export function AgentPicker() {
             disabled={!connected || busy !== null}
             onSelect={() => void ask({ op: 'setAgent', agent: runner.kind })}
             onModel={(model) => void ask({ op: 'setAgentModel', agent: runner.kind, model })}
+            onEffort={(effort) => void ask({ op: 'setAgentEffort', agent: runner.kind, model: runner.model ?? null, effort })}
           />
         ))}
       </div>
@@ -135,6 +146,7 @@ function AgentRow({
   disabled,
   onSelect,
   onModel,
+  onEffort,
 }: {
   runner: RunnerStatus;
   active: boolean;
@@ -143,6 +155,7 @@ function AgentRow({
   disabled: boolean;
   onSelect: () => void;
   onModel: (model: string | null) => void;
+  onEffort: (effort: string | null) => void;
 }) {
   const agent = AGENTS[runner.kind];
   const list = offered(runner);
@@ -211,6 +224,25 @@ function AgentRow({
                 {list.ids.map((model) => (
                   <SelectItem key={model} value={model}>
                     {model}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {runner.efforts && (
+            <Select
+              value={runner.effort ?? CLI_DEFAULT}
+              onValueChange={(value) => onEffort(value === CLI_DEFAULT ? null : value)}
+              disabled={disabled}
+            >
+              <SelectTrigger aria-label="Effort" className="h-6 shrink-0 py-0 font-mono text-[10px]">
+                <SelectValue>{runner.effort ?? 'default'} effort</SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end" className="font-mono text-[10px]">
+                <SelectItem value={CLI_DEFAULT}>Default</SelectItem>
+                {runner.efforts.map((effort) => (
+                  <SelectItem key={effort} value={effort}>
+                    {effort}
                   </SelectItem>
                 ))}
               </SelectContent>

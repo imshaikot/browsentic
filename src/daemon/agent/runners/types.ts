@@ -133,6 +133,17 @@ export interface FileLister {
   parse(content: string): string[] | null;
 }
 
+/** The efforts each model takes, lowest first, by every id it goes by; `NO_MODEL` is a run that names none. */
+export type EffortLevels = Record<string, string[]>;
+
+/** A question put to the CLI on stdin, with no model call, that says which efforts each model takes. */
+export interface EffortLister {
+  args: string[];
+  input: string;
+  /** Null for anything but a clean answer; a release that lists no efforts answers with none for any model. */
+  parse(listing: Listing): EffortLevels | null;
+}
+
 /**
  * Where a CLI lists the models its account can use. `parse` answers null for anything but a clean
  * list — signed out included.
@@ -143,8 +154,10 @@ export interface Runner {
   kind: AgentKind;
   /** Arguments that make the binary print its version, used to prove it is installed. */
   versionArgs: string[];
-  /** Reasoning-effort names this CLI accepts; anything else is dropped. */
+  /** Reasoning-effort names this CLI accepts, lowest first; anything else is dropped. */
   efforts: string[];
+  /** Absent: the picker offers no effort for this agent, and one set by hand is passed as it is. */
+  effortLister?: EffortLister;
   workspace(mode: RunMode): string;
   /** Directories where this CLI keeps the user's own skills, feeding the panel's skill picker. */
   skillDirs?(): string[];

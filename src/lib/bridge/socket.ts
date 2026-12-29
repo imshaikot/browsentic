@@ -329,12 +329,16 @@ export function chooseAgentModel(agent: AgentKind, model: string | null): Promis
   return agentOp({ t: 'setAgentModel', id: crypto.randomUUID(), agent, model });
 }
 
+export function chooseAgentEffort(agent: AgentKind, model: string | null, effort: string | null): Promise<ActionResult<AgentState>> {
+  return agentOp({ t: 'setAgentEffort', id: crypto.randomUUID(), agent, model, effort });
+}
+
 export function setUpAgent(agent: AgentKind): Promise<ActionResult<AgentState>> {
   return agentOp({ t: 'grantAgent', id: crypto.randomUUID(), agent });
 }
 
 function agentOp(
-  frame: Extract<SocketFrame, { t: 'agentState' | 'setAgent' | 'setAgentModel' | 'grantAgent' }>,
+  frame: Extract<SocketFrame, { t: 'agentState' | 'setAgent' | 'setAgentModel' | 'setAgentEffort' | 'grantAgent' }>,
 ): Promise<ActionResult<AgentState>> {
   if (!post(frame)) {
     return Promise.resolve(failure('EXTENSION_OFFLINE', 'No Browsentic daemon is attached — pair the browser first.'));

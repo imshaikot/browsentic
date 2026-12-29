@@ -16,6 +16,7 @@ import { codexRunner } from './codex';
 import { spawnCli, stopTree, type CliProcess } from './command';
 import { cursorRunner } from './cursor';
 import { deepseekRunner } from './deepseek';
+import { effortStatus, refreshEfforts } from './efforts';
 import { grokRunner } from './grok';
 import { modelsFor, refreshModels } from './models';
 import { opencodeRunner } from './opencode';
@@ -68,7 +69,7 @@ export function runnerFor(config: AgentConfig): SelectedRunner {
 const PROBE_TIMEOUT_MS = 8_000;
 const PROBE_TTL_MS = 30_000;
 
-let cached: { at: number; signature: string; state: AgentState } | null = null;
+let cached: { at: number; signature: string; runners: RunnerStatus[] } | null = null;
 
 /** Each agent's `--version` line as last probed, which outlives the cache a refresh or a grant clears. */
 const probed = new Map<AgentKind, { bin: string; version?: string }>();
@@ -83,15 +84,17 @@ export async function versionOf(kind: AgentKind, bin: string): Promise<string | 
   return found.detail;
 }
 
-export async function agentState(config: AgentConfig, { refresh = false } = {}): Promise<AgentState> {
-  const signature = JSON.stringify(config.agents);
-  if (!refresh && cached && cached.signature === signature && Date.now() - cached.at < PROBE_TTL_MS) {
-    return { ...cached.state, active: config.agent };
+/** `maxAgeMs` is how old a probe may be; an effort is no part of one, so a change of effort needs no new probe. */
+export async function agentState(config: AgentConfig, { refresh = false, maxAgeMs = PROBE_TTL_MS } = {}): Promise<AgentState> {
+  const signature = JSON.stringify(config.agents, (key, value: unknown) => (key === 'effort' ? undefined : value));
+  if (refresh || cached?.signature !== signature || Date.now() - cached.at >= maxAgeMs) {
+    const runners = await Promise.all(AGENT_KINDS.map((kind) => probe(RUNNERS[kind], config.agents[kind])));
+    cached = { at: Date.now(), signature, runners };
   }
-  const runners = await Promise.all(AGENT_KINDS.map((kind) => probe(RUNNERS[kind], config.agents[kind])));
-  const state: AgentState = { active: config.agent, runners };
-  cached = { at: Date.now(), signature, state };
-  return state;
+  return {
+    active: config.agent,
+    runners: cached.runners.map((status) => ({ ...status, ...effortStatus(RUNNERS[status.kind], config.agents[status.kind], status.version) })),
+  };
 }
 
 function forgetProbes(): void {
@@ -99,22 +102,24 @@ function forgetProbes(): void {
 }
 
 /**
- * Re-reads the model lists that are due, for every installed agent, or only the one named. One still
- * to be set up is read too, so its list is there the moment it is. Resolves to whether any list the
- * picker shows changed — the caller's cue to push the state again.
+ * Re-reads the model lists that are due, and the efforts those models take, for every installed agent,
+ * or only the one named. One still to be set up is read too, so its list is there the moment it is.
+ * Resolves to whether anything the picker shows changed — the caller's cue to push the state again.
  */
 export async function refreshModelLists(
   config: AgentConfig,
   { force = false, only }: { force?: boolean; only?: AgentKind } = {},
 ): Promise<boolean> {
   const state = await agentState(config);
-  const reads = state.runners
-    .filter((status) => (status.ready || status.problem?.code === 'AGENT_NEEDS_PERMISSION') && (!only || status.kind === only))
-    .map((status) => refreshModels(RUNNERS[status.kind], config.agents[status.kind], status.version, { force }));
-  const changed = (await Promise.all(reads)).some(Boolean);
+  const installed = state.runners.filter(
+    (status) => (status.ready || status.problem?.code === 'AGENT_NEEDS_PERMISSION') && (!only || status.kind === only),
+  );
+  const read = async (refresh: typeof refreshModels) =>
+    (await Promise.all(installed.map(({ kind, version }) => refresh(RUNNERS[kind], config.agents[kind], version, { force })))).some(Boolean);
+  const [lists, efforts] = await Promise.all([read(refreshModels), read(refreshEfforts)]);
   // A forced read restamps the list even when it came back the same, and the next state should say so.
-  if (changed || force) forgetProbes();
-  return changed;
+  if (lists || force) forgetProbes();
+  return lists || efforts;
 }
 
 export async function grantRunner(kind: AgentKind): Promise<AgentProblem | null> {

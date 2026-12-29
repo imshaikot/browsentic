@@ -33,3 +33,5 @@ Lines starting with `#` are comments, and the tests skip them.
   the account's organization id: `models` on a database signed in to OpenCode Zen alone,
   `-signed-out` on an empty one, and `-provider-keys` on an empty one with stand-in keys for
   Anthropic, OpenAI and Google in the environment.
+- `claude/<version>-handshake.jsonl` is that release's answer to the `initialize` request in
+  `../claude.ts`, which lists the efforts each model takes, cut to its models.

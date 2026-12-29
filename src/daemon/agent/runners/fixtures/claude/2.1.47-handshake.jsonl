@@ -1,0 +1,2 @@
+# claude 2.1.47, signed out: the answer to `initialize`, cut to its models and what names them
+{"type":"control_response","response":{"subtype":"success","request_id":"efforts","response":{"models":[{"value":"default","displayName":"Default (recommended)"},{"value":"sonnet[1m]","displayName":"Sonnet (1M context)"},{"value":"opus","displayName":"Opus"},{"value":"opus[1m]","displayName":"Opus (1M context)"},{"value":"haiku","displayName":"Haiku"}]}}}

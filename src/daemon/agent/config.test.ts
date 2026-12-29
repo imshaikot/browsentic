@@ -10,6 +10,7 @@ import {
   rememberExtensionDir,
   siteMapSettings,
   writeActiveAgent,
+  writeAgentEffort,
   writeAgentModel,
   writeGuardrailSetting,
   writePairingMode,
@@ -176,6 +177,53 @@ describe('writing config.json', () => {
       false,
       { agents: { codex: { model: 'gpt-5.5' } } },
     ]);
+  });
+
+  describe('an effort per model', () => {
+    const effortOn = (model: string | null) => {
+      writeAgentModel('claude', model);
+      return readAgentConfig().agents.claude.effort;
+    };
+
+    test('is remembered as the model changes, and changes back', () => {
+      writeAgentEffort('claude', 'opus', 'high');
+      writeAgentEffort('claude', 'haiku', 'low');
+      expect([effortOn('opus'), effortOn('haiku'), effortOn('fable'), effortOn('opus')]).toEqual(['high', 'low', undefined, 'high']);
+    });
+
+    test('covers a run that names no model', () => {
+      writeAgentEffort('codex', null, 'medium');
+      expect([stored(), readAgentConfig().agents.codex.effort]).toEqual([{ agents: { codex: { efforts: { default: 'medium' } } } }, 'medium']);
+    });
+
+    test('leaves no trace once cleared', () => {
+      store({ agent: 'claude' });
+      writeAgentEffort('claude', 'opus', 'max');
+      writeAgentEffort('claude', 'opus', null);
+      expect(stored()).toEqual({ agent: 'claude' });
+    });
+
+    test('wins over the one set by hand for every model, which the rest keep', () => {
+      store({ agents: { claude: { effort: 'high' } } });
+      writeAgentEffort('claude', 'opus', 'low');
+      expect([effortOn('opus'), effortOn('sonnet')]).toEqual(['low', 'high']);
+    });
+
+    test.each([
+      ['the current', { agents: { claude: { effort: 'high' } } }],
+      ['the pre-0.2', { effort: 'high' }],
+    ])("set back to the default stays there, past %s spelling of one for every model", (_, config) => {
+      store(config);
+      writeAgentEffort('claude', 'opus', null);
+      expect([effortOn('opus'), effortOn('sonnet')]).toEqual([undefined, 'high']);
+    });
+
+    test('is ignored when written as anything but a name for each model', () => {
+      store({ agents: { claude: { model: 'opus', effort: 'high', efforts: ['low'] } } });
+      const list = readAgentConfig().agents.claude.effort;
+      store({ agents: { claude: { model: 'opus', effort: 'high', efforts: { opus: 3 } } } });
+      expect([list, readAgentConfig().agents.claude.effort]).toEqual(['high', 'high']);
+    });
   });
 
   describe('guardrail overrides', () => {

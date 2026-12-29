@@ -46,6 +46,17 @@ import Testing
         #expect(state.catalog?[1].installsWithNpm == false)
     }
 
+    @Test func anEffortIsOfferedOnlyWhereTheBridgeListsSome() throws {
+        let listing = """
+        {"active":"claude","runners":[
+        {"kind":"claude","bin":"claude","ready":true,"model":"opus","efforts":["low","high"],"effort":"high"},
+        {"kind":"codex","bin":"codex","ready":true}]}
+        """
+        let runners = try JSONDecoder().decode(AgentState.self, from: Data(listing.utf8)).runners
+        #expect(runners.map(\.efforts) == [["low", "high"], nil])
+        #expect(runners.map(\.effort) == ["high", nil])
+    }
+
     @Test func browserRowsSayWhereEachBrowserGetsTheExtensionAndWhichCopyItRuns() throws {
         let listing = #"""
         {"running":true,"browsers":[

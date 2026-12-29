@@ -94,6 +94,7 @@ See [guide/pair.md](../guide/pair.md).
 | `browsentic agent <name>` | Switch to `claude`, `codex`, `antigravity`, `vibe`, `grok`, `cursor`, `qwen`, `opencode` or `deepseek` |
 | `browsentic agent fix <name>` | Let Browsentic fix what that agent still needs |
 | `browsentic agent model <name> [model]` | Pin that agent’s model in `config.json`; omit the model to go back to the CLI’s own default |
+| `browsentic agent effort <name> [level]` | Set the effort the model that agent is set to runs at; omit the level to go back to the CLI’s own default. Claude Code only |
 
 `agent fix antigravity` appends exactly one entry, `mcp(browsentic/*)`, to `permissions.allow` in
 `~/.gemini/antigravity-cli/settings.json`. See [guide/agents.md](../guide/agents.md).

@@ -8,8 +8,8 @@ import { spawnCli, stopTree, type CliProcess } from './command';
 import { childEnv } from './drive';
 import type { CommandLister, Listing, ModelLister, Runner } from './types';
 
-const FRESH_MS = 6 * 60 * 60_000;
-const RETRY_MS = 10 * 60_000;
+export const FRESH_MS = 6 * 60 * 60_000;
+export const RETRY_MS = 10 * 60_000;
 const LIST_TIMEOUT_MS = 10_000;
 const MAX_OUTPUT_BYTES = 512 * 1024;
 const MAX_MODELS = 500;
@@ -133,7 +133,10 @@ function reason({ stdout, stderr, code }: Listing): string {
   return code === 0 ? 'It printed no model list Browsentic could read.' : `It exited with code ${code}.`;
 }
 
-function list(kind: AgentKind, bin: string, { args, env }: CommandLister): Promise<Listing | { error: string }> {
+type Question = Pick<CommandLister, 'args' | 'env'> & { input?: string };
+
+/** Runs one of the CLI's own listings, sealed and timed, with `input` on its stdin when it has to be asked there. */
+export function list(kind: AgentKind, bin: string, { args, env, input }: Question): Promise<Listing | { error: string }> {
   const cwd = join(stateDir, 'agents', kind, 'models');
   mkdirSync(cwd, { recursive: true, mode: 0o700 });
   const command = `"${[basename(bin), ...args].join(' ')}"`;
@@ -141,7 +144,12 @@ function list(kind: AgentKind, bin: string, { args, env }: CommandLister): Promi
 
   let child: CliProcess;
   try {
-    child = spawnCli(bin, args, { cwd, env: { ...childEnv(kind), ...env?.(cwd), NO_COLOR: '1' }, detached: group });
+    child = spawnCli(bin, args, {
+      cwd,
+      env: { ...childEnv(kind), ...env?.(cwd), NO_COLOR: '1' },
+      detached: group,
+      stdin: input === undefined ? 'ignore' : 'pipe',
+    });
   } catch (error) {
     return Promise.resolve({ error: (error as Error).message });
   }
@@ -180,6 +188,8 @@ function list(kind: AgentKind, bin: string, { args, env }: CommandLister): Promi
     child.stderr.on('data', collect((text) => (stderr += text)));
     child.on('error', (error) => done({ error: error.message }));
     child.on('close', (code) => done({ stdout, stderr, code }));
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input);
   });
 }
 

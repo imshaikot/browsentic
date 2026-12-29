@@ -30,7 +30,7 @@ import { forgetGrants, listGrants } from './agent/approvals';
 import { describeMoment, describeRule } from '@/lib/schedules/rule';
 import { findTask, readSchedules, setEnabled, setPaused, updateSchedules } from './schedules/store';
 import { clearDownloads, downloadDir, storedDownloads } from './downloads';
-import { pairingMode, readAgentConfig, rememberExtensionDir, writeAgentModel } from './agent/config';
+import { configPath, pairingMode, readAgentConfig, rememberExtensionDir, writeAgentEffort, writeAgentModel } from './agent/config';
 import { desktopApp } from './desktop-app';
 import { loadSkills, skillDirNames, uploadedSkillsDir } from './agent/skills';
 import { ensureDaemon, probeExisting, runningDaemons, stopDaemons } from './ensure-daemon';
@@ -71,6 +71,7 @@ const USAGE = `browsentic ${pkg.version} — Browsentic Bridge, the half of Brow
   browsentic agent <name>     switch to claude, codex, antigravity, vibe, grok, cursor, qwen, opencode or deepseek
   browsentic agent fix <name> let Browsentic fix what that agent still needs
   browsentic agent model <name> [model]   pin that agent's model, or omit it for the CLI's default
+  browsentic agent effort <name> [level]  set the effort that model runs at, or omit it for the CLI's default
   browsentic agent models <name>          list the models that agent offers; --refresh asks its CLI again
 
   browsentic android          whether a phone is ready to drive from the side panel, and what to fix if not
@@ -918,6 +919,10 @@ async function chooseAgent(first?: string, second?: string, third?: string): Pro
     }
     first = second = undefined;
   }
+  if (first === 'effort') {
+    await setEffort(second, third);
+    first = second = undefined;
+  }
   if (first === 'models') return listModels(second);
 
   // Renamed to "fix" because `browsentic setup` now means something else entirely. The old
@@ -945,6 +950,7 @@ async function chooseAgent(first?: string, second?: string, third?: string): Pro
     const version = runner.version ? ` — ${runner.version}` : '';
     console.log(`${mark} ${agent.label.padEnd(12)} ${runner.ready ? 'ready' : 'unavailable'}${version}`);
     if (runner.ready && runner.models) console.log(`    models: ${modelSource(runner.kind, runner.models)}`);
+    if (runner.efforts) console.log(`    effort: ${runner.effort ?? 'default'} on ${runner.model ?? 'the default model'}, of ${runner.efforts.join(', ')}`);
     if (runner.problem) {
       console.log(`    ${runner.problem.message}`);
       if (runner.problem.fix) console.log(`    ${runner.problem.fix}`);
@@ -952,6 +958,28 @@ async function chooseAgent(first?: string, second?: string, third?: string): Pro
     }
   }
   console.log(`\nThe side panel runs on ${AGENTS[state.active].label}.`);
+}
+
+async function setEffort(named?: string, effort?: string): Promise<void> {
+  if (!isAgentKind(named)) {
+    console.error(`Name the agent whose effort to set. Pick one of: ${AGENT_KINDS.join(', ')}`);
+    process.exit(1);
+  }
+  const bridge = await connect();
+  const state = await bridge.agent({ models: named });
+  await bridge.close();
+
+  const runner = state.runners.find((status) => status.kind === named);
+  const model = runner?.model ?? null;
+  if (!runner?.efforts) {
+    console.error(`${AGENTS[named].label} lists no efforts for ${model ?? 'its default model'}. To pass one anyway, set agents.${named}.effort in ${configPath}.`);
+    process.exit(1);
+  }
+  if (effort !== undefined && !runner.efforts.includes(effort)) {
+    console.error(`${AGENTS[named].label} takes no effort "${effort}" on ${model ?? 'its default model'}. Pick one of: ${runner.efforts.join(', ')}`);
+    process.exit(1);
+  }
+  writeAgentEffort(named, model, effort ?? null);
 }
 
 async function listModels(named?: string): Promise<void> {
