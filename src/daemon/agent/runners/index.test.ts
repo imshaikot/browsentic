@@ -179,6 +179,12 @@ describe('readiness probes', () => {
     expect([rounds(), again.active]).toEqual([[['agy', 'claude', 'codex', 'cursor-agent', 'dsh', 'grok', 'opencode', 'qwen', 'vibe']], 'antigravity']);
   });
 
+  test('probes are reused for another effort, which is no part of one', async () => {
+    await agentState(configWith({}), { refresh: true });
+    await agentState(configWith({ claude: { bin: join(bin, 'claude'), effort: 'high' } }));
+    expect(rounds()).toHaveLength(1);
+  });
+
   test('asking for a refresh probes again', async () => {
     await agentState(configWith({}), { refresh: true });
     await agentState(configWith({}), { refresh: true });

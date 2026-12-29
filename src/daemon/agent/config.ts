@@ -12,6 +12,7 @@ export interface AgentSettings {
   /** Binary name or absolute path. Defaults to the agent's own command name. */
   bin: string;
   model?: string;
+  /** What that model runs at: its own pick, or the one set for every model of this agent. */
   effort?: string;
   /** How a runner that can reach its CLI two ways should; Codex takes `exec` to keep off its app-server. */
   transport?: string;
@@ -121,11 +122,24 @@ const DEFAULT_MODEL: Partial<Record<AgentKind, string>> = {
   claude: 'sonnet',
 };
 
+/** Where the effort of a run that names no model is kept. */
+export const NO_MODEL = 'default';
+
 const DEFAULT_APPROVALS = ['page.submitForm'];
+
+interface StoredSettings {
+  bin?: unknown;
+  model?: unknown;
+  /** The effort of every model without one of its own. */
+  effort?: unknown;
+  /** The effort picked for each model; null is the CLI's own default, whatever `effort` says. */
+  efforts?: unknown;
+  transport?: unknown;
+}
 
 interface StoredConfig extends Record<string, unknown> {
   agent?: unknown;
-  agents?: Record<string, { bin?: unknown; model?: unknown; effort?: unknown; transport?: unknown } | undefined>;
+  agents?: Record<string, StoredSettings | undefined>;
   requireApproval?: unknown;
   guardrails?: unknown;
   /** Pre-0.2 layout: one Claude Code runner, configured at the top level. */
@@ -162,13 +176,18 @@ export function readAgentConfig(): AgentConfig {
 function settingsFor(stored: StoredConfig, kind: AgentKind): AgentSettings {
   const scoped = stored.agents?.[kind] ?? {};
   const legacy = kind === 'claude' ? { bin: stored.claudeBin, model: stored.model, effort: stored.effort } : {};
+  const model = modelOf(kind, scoped.model) ?? modelOf(kind, legacy.model) ?? DEFAULT_MODEL[kind];
+  const picked = effortsOf(scoped)[model ?? NO_MODEL];
   return {
     bin: text(scoped.bin) ?? text(legacy.bin) ?? AGENTS[kind].bin,
-    model: modelOf(kind, scoped.model) ?? modelOf(kind, legacy.model) ?? DEFAULT_MODEL[kind],
-    effort: text(scoped.effort) ?? text(legacy.effort),
+    model,
+    effort: picked === null ? undefined : (text(picked) ?? text(scoped.effort) ?? text(legacy.effort)),
     transport: text(scoped.transport),
   };
 }
+
+const effortsOf = ({ efforts }: StoredSettings): Record<string, unknown> =>
+  typeof efforts === 'object' && efforts !== null && !Array.isArray(efforts) ? (efforts as Record<string, unknown>) : {};
 
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -204,19 +223,41 @@ export function writeAgentModel(kind: AgentKind, model: string | null): boolean 
   const value = text(model);
   if (value !== undefined && !isModelId(value)) return false;
   const stored = readStored();
-  const agents = { ...(stored.agents ?? {}) };
-  const scoped = { ...(agents[kind] ?? {}) };
+  const scoped = { ...stored.agents?.[kind] };
   if (value) scoped.model = value;
   else delete scoped.model;
-  if (Object.keys(scoped).length) agents[kind] = scoped;
-  else delete agents[kind];
 
-  const next = { ...stored };
-  if (Object.keys(agents).length) next.agents = agents;
-  else delete next.agents;
+  const next = withSettings(stored, kind, scoped);
   if (kind === 'claude') delete next.model;
   write(next);
   return true;
+}
+
+/**
+ * Sets or clears the effort of one agent's runs on one model, leaving every other key in config.json
+ * untouched. A cleared pick is written as null where an `effort` for every model would take its place.
+ */
+export function writeAgentEffort(kind: AgentKind, model: string | null, effort: string | null): void {
+  const stored = readStored();
+  const scoped = { ...stored.agents?.[kind] };
+  const efforts = { ...effortsOf(scoped) };
+  const everyModel = text(scoped.effort) ?? (kind === 'claude' ? text(stored.effort) : undefined);
+  if (effort || everyModel) efforts[model ?? NO_MODEL] = effort;
+  else delete efforts[model ?? NO_MODEL];
+  if (Object.keys(efforts).length) scoped.efforts = efforts;
+  else delete scoped.efforts;
+  write(withSettings(stored, kind, scoped));
+}
+
+/** The file with one agent's settings replaced, and no empty entry left behind. */
+function withSettings(stored: StoredConfig, kind: AgentKind, scoped: StoredSettings): StoredConfig {
+  const agents = { ...stored.agents };
+  if (Object.keys(scoped).length) agents[kind] = scoped;
+  else delete agents[kind];
+  const next = { ...stored };
+  if (Object.keys(agents).length) next.agents = agents;
+  else delete next.agents;
+  return next;
 }
 
 /**

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { stateDir } from '../../lockfile';
 import { claudeRunner } from './claude';
-import { jsonContext, readThrough, shown, streamContext, transcript, valueOf, valuesOf } from './fixtures/support';
+import { jsonContext, listing, readThrough, shown, streamContext, transcript, valueOf, valuesOf } from './fixtures/support';
 
 const settings = { bin: 'claude' };
 const stream = (overrides: Parameters<typeof streamContext>[1] = {}) => claudeRunner.stream(streamContext(settings, overrides));
@@ -310,4 +310,37 @@ test('keeps the prompt its session began with, so the daemon carries what change
 
 test("the user's own skills are listed from ~/.claude/skills", () => {
   expect(claudeRunner.skillDirs?.()).toEqual([join(homedir(), '.claude', 'skills')]);
+});
+
+// Recorded from the real CLIs, whose --effort refuses a level its release does not have.
+describe('the efforts each release says its models take', () => {
+  const levels = (version: string) => claudeRunner.effortLister?.parse(listing('claude', `${version}-handshake.jsonl`));
+
+  test('are every level on the current models, no xhigh on Opus 4.6, and none on Haiku 4.5', () => {
+    expect(levels('2.1.358')).toMatchObject({
+      default: claudeRunner.efforts,
+      opus: claudeRunner.efforts,
+      haiku: claudeRunner.efforts,
+      'claude-opus-4-6': ['low', 'medium', 'high', 'max'],
+      'claude-haiku-4-5-20251001': [],
+    });
+  });
+
+  test('are found by the id an alias stands for', () => {
+    expect(levels('2.1.358')?.['claude-opus-5-6']).toEqual(claudeRunner.efforts);
+  });
+
+  test('are found by the plain alias where only its long-context spelling is listed', () => {
+    const { sonnet, opus, haiku } = levels('2.1.100') ?? {};
+    expect([sonnet, opus, haiku]).toEqual([['low', 'medium', 'high', 'max'], ['low', 'medium', 'high', 'max'], []]);
+    expect(levels('2.1.200')?.opus).toEqual(claudeRunner.efforts);
+  });
+
+  test('are none on a release that does not say', () => {
+    expect(Object.values(levels('2.1.47') ?? {}).flat()).toEqual([]);
+  });
+
+  test('are no answer when the CLI did not give one', () => {
+    expect(['', 'error: unknown option', '{"type":"control_response","response":{"subtype":"error"}}'].map((stdout) => claudeRunner.effortLister?.parse({ stdout, stderr: '', code: 1 }))).toEqual([null, null, null]);
+  });
 });

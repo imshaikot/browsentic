@@ -164,6 +164,10 @@ export interface RunnerStatus {
   /** The model this runner will be spawned with; unset means the CLI's own default. */
   model?: string;
   models?: ModelList;
+  /** The efforts that model takes on the CLI installed here, lowest first; absent when there is none to pick. */
+  efforts?: string[];
+  /** The one of them it runs at; unset means the CLI's own default. */
+  effort?: string;
   problem?: AgentProblem;
 }
 

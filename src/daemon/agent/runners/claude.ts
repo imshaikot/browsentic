@@ -4,7 +4,8 @@ import { join, relative } from 'node:path';
 import { stateDir } from '../../lockfile';
 import { log } from '../../log';
 import { browserToolsDidNotStart, conversationDir, effortOf, parseJsonLine, sweepRunDirs } from './util';
-import type { JsonContext, Plan, Runner, StreamContext, StreamReader, StreamSink } from './types';
+import { NO_MODEL } from '../config';
+import type { EffortLevels, EffortLister, JsonContext, Listing, Plan, Runner, StreamContext, StreamReader, StreamSink } from './types';
 
 export const MCP_SERVER_NAME = 'browsentic';
 
@@ -86,10 +87,62 @@ type StreamLine =
       usage?: UsageLine;
     };
 
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+const WINDOW = /\[1m\]$/;
+
+interface HandshakeLine {
+  type?: string;
+  response?: { response?: { models?: { value?: string; resolvedModel?: string; supportedEffortLevels?: string[] }[] } };
+}
+
+/**
+ * The Agent SDK's opening handshake, which every release answers from what it knows, signed in or not.
+ * Before 2.1.48 no model lists a level; before 2.1.111 none lists xhigh, and the flag refuses it.
+ * The user's hooks are left out, since a session here is not one they started.
+ */
+const handshake: EffortLister = {
+  args: [
+    '-p',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--settings',
+    '{"disableAllHooks":true}',
+    '--strict-mcp-config',
+    '--mcp-config',
+    '{"mcpServers":{}}',
+    '--tools',
+    '',
+  ],
+  input: `${JSON.stringify({ type: 'control_request', request_id: 'efforts', request: { subtype: 'initialize' } })}\n`,
+  parse: effortLevels,
+};
+
+/** By the alias, then by the id it stands for, then by either without its context window: `opus` may be listed as `opus[1m]` alone. */
+function effortLevels({ stdout }: Listing): EffortLevels | null {
+  const answer = stdout
+    .split('\n')
+    .map((line) => parseJsonLine<HandshakeLine>(line))
+    .find((line) => line?.type === 'control_response');
+  const models = answer?.response?.response?.models;
+  if (!Array.isArray(models)) return null;
+
+  const listed = models.flatMap(({ value, resolvedModel, supportedEffortLevels }) => {
+    const levels = EFFORTS.filter((effort) => supportedEffortLevels?.includes(effort));
+    return [value, resolvedModel, value?.replace(WINDOW, ''), resolvedModel?.replace(WINDOW, '')].map((id, rank) => ({ id, rank, levels }));
+  });
+  const named = listed.filter(({ id }) => id).sort((a, b) => b.rank - a.rank);
+  return { [NO_MODEL]: [], ...Object.fromEntries(named.map(({ id, levels }) => [id, levels])) };
+}
+
 export const claudeRunner: Runner = {
   kind: 'claude',
   versionArgs: ['--version'],
-  efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+  efforts: EFFORTS,
+  effortLister: handshake,
   opens: ['text', 'pdf', 'image'],
   // Claude Code records the system prompt on a session's first request and resends that record on every
   // resume, whatever --append-system-prompt says (`--system-prompt-snapshot`, on by default in 2.1.283).

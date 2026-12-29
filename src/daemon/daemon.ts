@@ -26,7 +26,7 @@ import { hashManifest, type ToolDescriptor } from '@/lib/actions/manifest';
 import { solveCaptcha } from '@/lib/actions/page/solve-captcha';
 import { describeActions } from '@/lib/actions/registry';
 import { RESERVED_PREFIX } from '@/lib/actions/reserved';
-import { AGENTS, isAgentKind, needsNewerExtension, type AgentKind, type AgentState } from '@/lib/agents/catalog';
+import { AGENTS, isAgentKind, isModelId, needsNewerExtension, type AgentKind, type AgentState } from '@/lib/agents/catalog';
 import { sourceOf } from '@/lib/stores';
 import { saveScreenshot } from './screenshots';
 import { adoptDownload, listDownloads, resolveAttachment, sweepDownloads, type CapturedItem } from './downloads';
@@ -69,9 +69,9 @@ import { solveCaptchaWithAnalyst } from './agent/captcha-solver';
 import { FileAnalyses } from './agent/file-analyst';
 import { analyzeRecording } from './agent/recording';
 import { nameSession } from './agent/title';
-import { pairingMode, readAgentConfig, writeActiveAgent, writeAgentModel, writePairingMode } from './agent/config';
+import { pairingMode, readAgentConfig, writeActiveAgent, writeAgentEffort, writeAgentModel, writePairingMode } from './agent/config';
 import { agentSkills } from './agent/agent-skills';
-import { agentState, grantRunner, refreshModelLists } from './agent/runners';
+import { agentState, grantRunner, refreshModelLists, RUNNERS } from './agent/runners';
 import { deleteSiteMap, deleteSkill, saveSkill } from './agent/skill-store';
 import { loadSkills } from './agent/skills';
 import { commitStaging, discardStaging } from './agent/site-map-store';
@@ -104,7 +104,7 @@ import { applyPreference, markConfig, preferencesNow, watchConfig } from './pref
 import { readLockfile, writeLockfile, clearLockfile, releaseWake, type Lockfile } from './lockfile';
 import { daemonPorts } from './ports';
 
-type AgentFrame = Extract<SocketFrame, { t: 'agentState' | 'setAgent' | 'setAgentModel' | 'grantAgent' }>;
+type AgentFrame = Extract<SocketFrame, { t: 'agentState' | 'setAgent' | 'setAgentModel' | 'setAgentEffort' | 'grantAgent' }>;
 type TaskFrame = Extract<SocketFrame, { t: 'tasks' | 'saveTask' | 'deleteTask' | 'pauseTasks' }>;
 type PhoneRequest = Extract<ExtensionRequest, { t: 'phoneOpen' | 'phoneClose' | 'phoneLaunch' | 'cdp' }>;
 
@@ -533,6 +533,7 @@ export async function startDaemon({ version, idleExit = true, android = androidO
           request.t === 'agentState' ||
           request.t === 'setAgent' ||
           request.t === 'setAgentModel' ||
+          request.t === 'setAgentEffort' ||
           request.t === 'grantAgent'
         ) {
           void settleAgent(request).then((state) => {
@@ -715,6 +716,16 @@ export async function startDaemon({ version, idleExit = true, android = androidO
         return failure('INVALID_INPUT', `"${String(model)}" is not a model id: it has to start with a letter or digit and hold no spaces.`);
       }
       log(`${AGENTS[request.agent].label} model set to ${model?.trim() || 'the default'}`);
+    }
+    if (request.t === 'setAgentEffort') {
+      const { agent, effort } = request;
+      const model = isModelId(request.model) ? request.model : null;
+      if (effort !== null && !RUNNERS[agent].efforts.includes(effort)) {
+        return failure('INVALID_INPUT', `"${String(effort)}" is not an effort ${AGENTS[agent].label} takes.`);
+      }
+      writeAgentEffort(agent, model, effort);
+      log(`${AGENTS[agent].label} effort on ${model ?? 'its default model'} set to ${effort ?? 'the default'}`);
+      return success(await agentState(readAgentConfig(), { maxAgeMs: Infinity }));
     }
     if (request.t === 'grantAgent') await grantRunner(request.agent);
     const recheck = request.t === 'agentState' && request.refresh === true;

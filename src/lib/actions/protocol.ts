@@ -15,7 +15,7 @@ import type { DeviceNotice } from '@/lib/notices';
 export const ACTION_CHANNEL = 'browsentic/action';
 export const BRIDGE_CHANNEL = 'browsentic/bridge';
 
-export const SOCKET_PROTOCOL_VERSION = 26;
+export const SOCKET_PROTOCOL_VERSION = 27;
 
 /** The first protocol with the Android frames: `androidInfo`, the phone requests, `cdpEvent` and `phoneClosed`. */
 export const ANDROID_PROTOCOL = 23;
@@ -70,6 +70,7 @@ export type BridgeRequest =
   | { channel: typeof BRIDGE_CHANNEL; op: 'agentState'; refresh?: boolean }
   | { channel: typeof BRIDGE_CHANNEL; op: 'setAgent'; agent: AgentKind }
   | { channel: typeof BRIDGE_CHANNEL; op: 'setAgentModel'; agent: AgentKind; model: string | null }
+  | { channel: typeof BRIDGE_CHANNEL; op: 'setAgentEffort'; agent: AgentKind; model: string | null; effort: string | null }
   | { channel: typeof BRIDGE_CHANNEL; op: 'grantAgent'; agent: AgentKind }
   | { channel: typeof BRIDGE_CHANNEL; op: 'preferences' }
   | { channel: typeof BRIDGE_CHANNEL; op: 'setPreference'; change: PreferenceChange }
@@ -305,6 +306,8 @@ export type SocketFrame =
   | { t: 'agentState'; id: string; refresh?: boolean }
   | { t: 'setAgent'; id: string; agent: AgentKind }
   | { t: 'setAgentModel'; id: string; agent: AgentKind; model: string | null }
+  /** Sent only where the state offered `efforts` to pick from, which no Bridge before 27 does. */
+  | { t: 'setAgentEffort'; id: string; agent: AgentKind; model: string | null; effort: string | null }
   | { t: 'grantAgent'; id: string; agent: AgentKind }
   | { t: 'agentInfo'; id: string; result: ActionResult<AgentState> }
   | { t: 'listSkills'; id: string; refresh?: boolean }
@@ -358,6 +361,7 @@ export const EXTENSION_REQUEST_FRAMES = [
   'agentState',
   'setAgent',
   'setAgentModel',
+  'setAgentEffort',
   'grantAgent',
   'listSkills',
   'preferences',
