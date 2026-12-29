@@ -173,7 +173,7 @@ dialling. It never deletes the stored key; only pairing again or `disconnect` re
 
 ## Protocol version
 
-Both sides compile in `SOCKET_PROTOCOL_VERSION` (currently **26**). They used to have to match
+Both sides compile in `SOCKET_PROTOCOL_VERSION` (currently **27**). They used to have to match
 exactly. A store copy updates when its browser decides to, not when the daemon does, so the
 extension and the daemon are routinely a version apart, and the daemon accepts a **window**:
 
@@ -192,6 +192,14 @@ bumps `SOCKET_PROTOCOL_VERSION`, and the new frame is sent only to a peer whose 
 a change neither side can do without raises a minimum. A refusal must never strand a browser: the
 v0.8.0 store build unpairs on any refusal and does not retry, so no daemon may refuse protocol 22
 until a store build that retries has replaced it.
+
+### Protocol 27: an effort per model
+
+`agentInfo` tells of each agent's `efforts`, what the chosen model takes on the CLI installed there, and
+`effort`, the one it runs at. `setAgentEffort` picks one, naming the model it is for, so a pick made as
+the model changes elsewhere lands on the right one. Neither side needs a version check: a panel shows
+the select, and so sends the frame, only when it was told of `efforts`, and an older panel ignores both
+fields.
 
 ### Protocol 26: the conversation's tabs
 
