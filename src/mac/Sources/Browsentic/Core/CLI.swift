@@ -55,6 +55,7 @@ struct CLI {
     func agents() async throws -> AgentState { try await json(["agent"], as: AgentState.self) }
     func android() async throws -> AndroidState { try await json(["android"], as: AndroidState.self, timeout: 30) }
     func setModel(_ model: String?, for kind: String) async throws { try await run(["agent", "model", kind] + (model.map { [$0] } ?? [])) }
+    func setEffort(_ effort: String?, for kind: String) async throws { try await run(["agent", "effort", kind] + (effort.map { [$0] } ?? [])) }
     func skills() async throws -> SkillListing { try await json(["skills"], as: SkillListing.self) }
     func approvals() async throws -> [Grant] { try await json(["approvals"], as: GrantListing.self).grants }
     func clearApprovals(host: String?) async throws { try await run(["approvals", "clear"] + (host.map { [$0] } ?? [])) }

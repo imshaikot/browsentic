@@ -120,7 +120,7 @@ function ModelRow({
   return (
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[62px]">
       <span className="text-xs text-ink-dim">Model</span>
-      <div className="w-[260px]">
+      <div className={list.ids.length > LONG_LIST ? 'w-[260px]' : undefined}>
         {list.ids.length > LONG_LIST ? (
           <ModelFilter
             value={runner.model ?? null}
@@ -147,6 +147,28 @@ function ModelRow({
           </Select>
         )}
       </div>
+      {runner.efforts && (
+        <>
+          <span className="pl-2 text-xs text-ink-dim">Effort</span>
+          <Select
+            value={runner.effort ?? CLI_DEFAULT}
+            onValueChange={(value) => void model.setEffort(value === CLI_DEFAULT ? null : value, runner.kind)}
+            disabled={working}
+          >
+            <SelectTrigger aria-label="Effort" className="h-8 w-[110px] font-mono text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="font-mono text-xs">
+              <SelectItem value={CLI_DEFAULT}>Default</SelectItem>
+              {runner.efforts.map((effort) => (
+                <SelectItem key={effort} value={effort}>
+                  {effort}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </>
+      )}
       {active && <span className="basis-full font-mono text-[10px] text-ink-faint">{describeList(runner.kind, list)}</span>}
     </div>
   );

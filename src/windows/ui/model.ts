@@ -783,6 +783,13 @@ export class Model {
     });
   }
 
+  setEffort(effort: string | null, kind: AgentKind) {
+    return this.perform(`agent:${kind}`, async () => {
+      await this.run(['agent', 'effort', kind, ...(effort ? [effort] : [])]);
+      this.set({ agents: parseJson<AgentListing>(await this.backend.cli(['agent', '--json']), 'agent') });
+    });
+  }
+
   async installAgent(descriptor: AgentDescriptor) {
     if (!descriptor.install.startsWith('npm ') || !this.state.node) {
       await this.backend.openUrl(descriptor.docs);

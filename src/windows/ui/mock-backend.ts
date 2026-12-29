@@ -44,6 +44,7 @@ export function mockBackend({ instant = false, fresh = location.hash === '#fresh
   let codePending = false;
   let active: AgentKind = 'claude';
   const models: Partial<Record<AgentKind, string>> = {};
+  const efforts: Record<string, string | undefined> = {};
   const listeners = new Set<(event: string) => void>();
   let preferences: Preferences = { theme: null, guardrails: guardrails(`${home}\\.browsentic\\config.json`), profile: EMPTY_PROFILE };
   const phones = phoneStates(home);
@@ -65,7 +66,7 @@ export function mockBackend({ instant = false, fresh = location.hash === '#fresh
     active,
     runners: AGENT_LIST.map(({ kind, bin }, index) =>
       index < 3
-        ? { kind, bin, ready: true, version: `${bin} 2.1.${280 + index}`, model: models[kind] }
+        ? { kind, bin, ready: true, version: `${bin} 2.1.${280 + index}`, model: models[kind], ...(kind === 'claude' && { efforts: ['low', 'medium', 'high', 'xhigh', 'max'], effort: efforts[models[kind] ?? ''] }) }
         : { kind, bin, ready: false, problem: { code: 'AGENT_MISSING' as const, message: `${AGENTS[kind].label} is not installed.`, fix: AGENTS[kind].install } },
     ),
     catalog: AGENT_LIST,
@@ -170,6 +171,7 @@ export function mockBackend({ instant = false, fresh = location.hash === '#fresh
     browsers: () => ok(JSON.stringify({ running, browsers: rows(sessions), unpacked: { dir: `${home}\\browsentic\\extension\\chrome-mv3`, version: stamp?.version ?? null } })),
     agent: (args) => {
       if (args[1] === 'model') models[args[2] as AgentKind] = args[3];
+      if (args[1] === 'effort') efforts[models[args[2] as AgentKind] ?? ''] = args[3];
       return ok(JSON.stringify(agents()));
     },
     android: () => ok(JSON.stringify(phones[(phone = (phone + 1) % phones.length)])),

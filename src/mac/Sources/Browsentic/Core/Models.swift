@@ -268,6 +268,9 @@ struct RunnerStatus: Decodable, Identifiable, Equatable {
     let ready: Bool
     let version: String?
     let model: String?
+    /// The efforts that model takes, lowest first. Nil where there is none to pick, or the Bridge is older than the choice.
+    let efforts: [String]?
+    let effort: String?
     let problem: AgentProblem?
 
     var id: String { kind }
